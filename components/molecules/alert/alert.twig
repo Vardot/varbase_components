@@ -36,11 +36,11 @@
 
 <div{{ attributes }}>
   {% if heading|render|striptags|trim is not empty %}
-    {% include "varbase_components:heading" with {
+    {{ include('varbase_components:heading', {
       html_tag: 'h4',
       content: heading|render|striptags|trim,
-      utility_classes: ['alert-heading']
-    } only %}
+      utility_classes: ['alert-heading'],
+    }, false) }}
   {% endif %}
 
   {% block content %}
@@ -52,9 +52,9 @@
       {% set dismissible_attributes = create_attribute() %}
     {% endif %}
     {% set dismissible_attributes = dismissible_attributes.setAttribute('data-bs-dismiss', 'alert') %}
-    {% include 'varbase_components:close-button' with {
+    {{ include('varbase_components:close-button', {
         size: 'btn-sm',
-        attributes: dismissible_attributes
-      } only %}
+        attributes: dismissible_attributes,
+      }, false) }}
   {% endif %}
 </div>

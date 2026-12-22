@@ -27,7 +27,7 @@
     'field--type-' ~ field_type|clean_class,
     'field--label-' ~ label_display,
     'clearfix',
-    'vb-tags'
+    'vb-tags',
   ]
 %}
 {%
@@ -38,17 +38,17 @@
 %}
 <div{{ attributes.addClass(classes) }}>
   {% if not label_hidden %}
-    {% include 'varbase_components:heading' with {
+    {{ include('varbase_components:heading', {
         html_tag: 'h3',
         content: label,
         attributes: title_attributes,
-        utility_classes: title_classes
-      }
-    %}
+        utility_classes: title_classes,
+      },
+    ) }}
   {% endif %}
   <ul class='links field__items'>
     {% for item in items %}
-      <li{{ item.attributes }}>{% include 'varbase_components:taxonomy' with { content: item.content } only %}</li>
+      <li{{ item.attributes }}>{{ include('varbase_components:taxonomy', {content: item.content}, false) }}</li>
     {% endfor %}
   </ul>
 </div>

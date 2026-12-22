@@ -16,11 +16,11 @@
  */
 #}
 {% if title %}
-  {% include 'varbase_components:heading' with {
+  {{ include('varbase_components:heading', {
       html_tag: 'h3',
-      content: title
-    }
-  %}
+      content: title,
+    },
+  ) }}
 {% endif %}
 {% for row in rows %}
   {%

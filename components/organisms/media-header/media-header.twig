@@ -31,11 +31,11 @@
 
           {# System page title #}
           {% if page_title %}
-            {% include 'varbase_components:page-title' with {
+            {{ include('varbase_components:page-title', {
                 title: page_title,
-                utility_classes: ['vmh-page-title']
-              }
-            %}
+                utility_classes: ['vmh-page-title'],
+              },
+            ) }}
           {% endif %}
         </div>
       </div>

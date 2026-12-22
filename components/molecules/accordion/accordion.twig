@@ -39,7 +39,6 @@
 {% set expanded_item_index = expanded_item_index ? expanded_item_index : 0 %}
 {% set utility_classes = utility_classes ? utility_classes : [] %}
 
-
 {# Accordion wrapper #}
 {%
   set classes = [
@@ -74,11 +73,11 @@
 
       {% set title_attributes = title_attributes.addClass(title_classes) %}
 
-      {% include "varbase_components:heading" with {
+      {{ include('varbase_components:heading', {
           html_tag: title_tag,
           content: title,
-          attributes: title_attributes
-       } only %}
+          attributes: title_attributes,
+       }, false) }}
 
     {% endif %}
 
@@ -98,15 +97,15 @@
 {% if items is not empty %}
   <div{{ attributes }}>
     {% for item in items %}
-      {% include "varbase_components:accordion-item" with {
+      {{ include('varbase_components:accordion-item', {
         item_id: item.id ? item.id : '',
-        accordion_id: accordion_id,
-        header_tag: header_tag,
+        accordion_id,
+        header_tag,
         collapsable: item.collapsable ? item.collapsable : false,
         expanded: (loop.index == expanded_item_index or item.expanded) ? true : false,
         header: item.header ? item.header : '',
         body: item.body ? item.body : '',
-      } only %}
+      }, false) }}
     {% endfor %}
   </div>
 {% endif %}

@@ -11,10 +11,10 @@
  */
 #}
 
-{% include "varbase_components:input" with {
+{{ include('varbase_components:input', {
   type: 'checkbox',
   bs_form_control: false,
   bs_size: '',
   utility_classes: ['form-check-input'],
-  attributes: attributes
-} %}
+  attributes,
+}) }}

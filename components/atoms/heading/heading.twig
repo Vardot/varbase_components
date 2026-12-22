@@ -28,6 +28,6 @@
 {% if not attributes %}
   {% set attributes = create_attribute() %}
 {% endif %}
-{%  set attributes = attributes.addClass(classes) %}
+{% set attributes = attributes.addClass(classes) %}
 
 <{{ html_tag }}{{ attributes }}>{{ content }}</{{ html_tag }}>

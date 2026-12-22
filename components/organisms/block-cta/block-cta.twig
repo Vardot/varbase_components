@@ -25,11 +25,11 @@
 
   {{ title_prefix }}
   {% if label|render|striptags|trim %}
-  {% include 'varbase_components:heading' with {
+  {{ include('varbase_components:heading', {
       html_tag: title_tag,
       content: label,
       utility_classes: ['cta-heading', 'mb-2'],
-    } only %}
+    }, false) }}
   {% endif %}
   {{ title_suffix }}
 

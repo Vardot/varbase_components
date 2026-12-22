@@ -37,8 +37,8 @@
     'block-' ~ configuration.provider|clean_class,
     'block-' ~ plugin_id|clean_class,
     layout ? 'layout--' ~ layout|clean_class,
-    bundle ? 'block--' ~ bundle|clean_class : "",
-    id ? 'block--' ~ id|replace({"_": "-"})|clean_class : "",
+    bundle ? 'block--' ~ bundle|clean_class : '',
+    id ? 'block--' ~ id|replace({_: '-'})|clean_class : '',
   ]
 %}
 
@@ -48,13 +48,13 @@
 
   {{ title_prefix }}
   {% if label %}
-  {% include 'varbase_components:heading' with {
+  {{ include('varbase_components:heading', {
       html_tag: 'h2',
       content: label,
       attributes: title_attributes,
-      utility_classes: ['block__title']
-    }
-  %}
+      utility_classes: ['block__title'],
+    },
+  ) }}
   {% endif %}
   {{ title_suffix }}
   {% block content %}

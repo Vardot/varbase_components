@@ -9,7 +9,7 @@
 
 <div class="page d-flex flex-column">
 
-  {% include "varbase_components:page-header" %}
+  {{ include('varbase_components:page-header') }}
 
   <main class="mb-3">
     <a id="main-content" tabindex="-1"></a>{# link is in html.html.twig #}
@@ -19,11 +19,10 @@
         <div class="row justify-content-center">
           <div id="auth-box" class="user-edit col-10 col-sm-6">
             <div id="top-part">
-              {% include 'varbase_components:heading' with {
+              {{ include('varbase_components:heading', {
                   html_tag: 'h1',
-                  content: 'Edit account'|t
-                } only
-              %}
+                  content: 'Edit account'|t,
+                }, false) }}
             </div>
             <div id="middle-part">
               {{ page.content }}
@@ -34,6 +33,6 @@
     {% endif %}
   </main>
 
-  {% include "varbase_components:page-footer" %}
+  {{ include('varbase_components:page-footer') }}
 
 </div>

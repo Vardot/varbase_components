@@ -30,10 +30,10 @@
 <div{{ attributes.addClass(classes) }}>
   {{ title_prefix }}
   {% if heading_text|render|striptags|trim %}
-  {% include 'varbase_components:heading' with {
+  {{ include('varbase_components:heading', {
       html_tag: heading_tag,
-      content: heading_text
-    } only %}
+      content: heading_text,
+    }, false) }}
   {% endif %}
   {{ title_suffix }}
 </div>
