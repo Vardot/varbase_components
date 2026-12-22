@@ -24,7 +24,7 @@ class SwitcherSettingType extends PatternSettingTypeBase {
       '#type' => 'checkbox',
       '#title' => $def->getLabel(),
       '#description' => $def->getDescription(),
-      '#default_value' => (boolean) $value,
+      '#default_value' => (bool) $value,
     ];
     $this->handleInput($form[$def->getName()], $def, $form_type);
     return $form;
@@ -34,7 +34,7 @@ class SwitcherSettingType extends PatternSettingTypeBase {
    * {@inheritdoc}
    */
   public function settingsPreprocess($value, array $context, PatternDefinitionSetting $def) {
-    return (boolean) $value;
+    return (bool) $value;
   }
 
   /**

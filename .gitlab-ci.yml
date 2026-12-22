@@ -5,34 +5,38 @@ include:
       - "/includes/include.drupalci.main.yml"
       - "/includes/include.drupalci.variables.yml"
       - "/includes/include.drupalci.workflows.yml"
+variables:
+  # Drupal 12 requires PHP 8.5.
+  _TARGET_PHP: "8.5"
+  # The 2.1.x line is Drupal 12 only; 12.0.0 is blocked by SA-CORE-2026-020.
+  DRUPAL_CORE: "12.0.1"
+  IGNORE_PROJECT_DRUPAL_CORE_VERSION: "1"
+  OPT_IN_TEST_PREVIOUS_MINOR: 0
+  OPT_IN_TEST_NEXT_MINOR: 0
+  OPT_IN_TEST_PREVIOUS_MAJOR: 0
+  OPT_IN_TEST_NEXT_MAJOR: 0
+  # Every CSS file is compiled from SCSS and listed in .stylelintignore.
+  SKIP_STYLELINT: "1"
 composer:
   variables:
-    _LENIENT_ALLOW_LIST: "select2, styleguide"
-  script:
-    - composer config minimum-stability dev
-    - composer config repositories.drupal composer https://packages.drupal.org/8
-    - composer config --no-plugins allow-plugins.composer/installers true
-    - composer config --no-plugins allow-plugins.cweagans/composer-patches true
-    - composer config --no-plugins allow-plugins.oomphinc/composer-installers-extender true
-    - composer config --no-plugins allow-plugins.phpstan/extension-installer true
-    - composer config --no-plugins allow-plugins.dealerdirect/phpcodesniffer-composer-installer true
-    - composer require --no-update cweagans/composer-patches:~1
-    - composer install -vvv
+    DRUPAL_CORE: "12.0.1"
+    # Contrib that blocks only on its drupal/core constraint.
+    _LENIENT_ALLOW_LIST: "nomarkup, ui_patterns, ui_patterns_settings, ui_patterns_field_formatters, field_formatter, sdc_display, sdc_tags, cl_editorial"
 composer-lint:
-  allow_failure: true
+  allow_failure: false
 cspell:
-  stage: validate
-  image: node:18
-  before_script:
-    - npm install -g cspell
-  script:
-    - cspell "**/*.{php,module,inc,install,test,profile,theme,js,css,md,yml,txt}" --no-progress || true
-  allow_failure: true
+  allow_failure: false
+# Drupal 12 core runs ESLint 10 (flat config only), so use core's passing
+# config and take the ignores from .eslintignore.
 eslint:
-  allow_failure: true
+  allow_failure: false
+  script:
+    - !reference [.get-node-modules]
+    - cd $DRUPAL_PROJECT_FOLDER
+    - touch $CI_PROJECT_DIR/_eslint.patch
+    - $CI_PROJECT_DIR/$_WEB_ROOT/core/node_modules/.bin/eslint --version
+    - $CI_PROJECT_DIR/$_WEB_ROOT/core/node_modules/.bin/eslint --no-error-on-unmatched-pattern --config $CI_PROJECT_DIR/$_WEB_ROOT/core/eslint.passing.config.mjs $(grep -vE '^(#|$)' .eslintignore | sed 's/^/--ignore-pattern=/') $_ESLINT_EXTRA .
 phpcs:
-  allow_failure: true
+  allow_failure: false
 phpstan:
-  allow_failure: true
-phpunit:
-  allow_failure: true
+  allow_failure: false

@@ -21,3 +21,22 @@ function varbase_components_install() {
   RecipeRunner::processRecipe($default_recipe);
 
 }
+
+/**
+ * Uninstall the unsupported cl_* modules, which have no Drupal 12 release.
+ */
+function varbase_components_update_210001() {
+  $modules = [
+    'cl_devel',
+    'cl_server',
+    'cl_selector_field',
+    'cl_block',
+    'cl_editorial',
+    'cl_components',
+  ];
+  $module_handler = \Drupal::moduleHandler();
+  $enabled = array_values(array_filter($modules, [$module_handler, 'moduleExists']));
+  if ($enabled) {
+    \Drupal::service('module_installer')->uninstall($enabled);
+  }
+}
