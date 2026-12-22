@@ -19,6 +19,7 @@ Feature: Varbase Components - login page
   Scenario: The Webmaster can authenticate and reach the account page
     Given I am a logged in user with the "Webmaster" user
     When I am on "/user"
-    Then I should see "Member for"
+    # Drupal 12 no longer shows "Member for" on the account page.
+    Then I should see "webmaster"
     And I should not see "Access denied"
     And I should not see "The website encountered an unexpected error"

@@ -2,6 +2,12 @@ services:
   varbase_components.drush_commands:
     class: Drupal\varbase_components\Commands\VarbaseComponentsCommands
     arguments:
-      ["@messenger", "@config.factory", "@theme_handler", "@logger.factory", "@database", "@entity_type.manager", "@entity_field.manager"]
+      - "@messenger"
+      - "@config.factory"
+      - "@theme_handler"
+      - "@logger.factory"
+      - "@database"
+      - "@entity_type.manager"
+      - "@entity_field.manager"
     tags:
       - { name: drush.command }
