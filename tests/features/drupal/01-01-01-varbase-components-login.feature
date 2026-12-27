@@ -19,6 +19,6 @@ Feature: Varbase Components - login page
   Scenario: The Webmaster can authenticate and reach the account page
     Given I am a logged in user with the "Webmaster" user
     When I am on "/user"
-    Then I should see "Member for"
+    Then "h1.page-title" should contain text "webmaster"
     And I should not see "Access denied"
     And I should not see "The website encountered an unexpected error"

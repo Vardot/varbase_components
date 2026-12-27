@@ -5,6 +5,8 @@
  * Install, update and uninstall functions for Varbase Components.
  */
 
+use Drupal\Component\Utility\DeprecationHelper;
+use Drupal\Core\Extension\ModuleWeight;
 use Drupal\varbase_components\Hook\VarbaseComponentsHooks;
 
 /**
@@ -16,7 +18,12 @@ use Drupal\varbase_components\Hook\VarbaseComponentsHooks;
  * current active versions.
  */
 function varbase_components_install($is_syncing) {
-  module_set_weight('varbase_components', 10);
+  DeprecationHelper::backwardsCompatibleCall(
+    \Drupal::VERSION,
+    '11.5.0',
+    fn () => \Drupal::service(ModuleWeight::class)->set('varbase_components', 10),
+    fn () => module_set_weight('varbase_components', 10),
+  );
   VarbaseComponentsHooks::disableHiddenComponents();
 }
 
@@ -24,5 +31,10 @@ function varbase_components_install($is_syncing) {
  * Set the Varbase Components module weight so heal hooks run after Canvas.
  */
 function varbase_components_update_10001() {
-  module_set_weight('varbase_components', 10);
+  DeprecationHelper::backwardsCompatibleCall(
+    \Drupal::VERSION,
+    '11.5.0',
+    fn () => \Drupal::service(ModuleWeight::class)->set('varbase_components', 10),
+    fn () => module_set_weight('varbase_components', 10),
+  );
 }
