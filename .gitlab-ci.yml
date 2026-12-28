@@ -44,8 +44,8 @@ variables:
 # = Validate stage (all blocking) =
 # Force EVERY drupalci validate job to gate. _ALL_VALIDATE_ALLOW_FAILURE=0 flips
 # the template default to blocking; the explicit per-job overrides below make the
-# intent unmissable. The module ships no CSS and no PHPUnit tests, so the
-# stylelint and phpunit jobs are skipped by the drupalci rules.
+# intent unmissable. The module ships no CSS, so the stylelint job is skipped by
+# the drupalci rules. The phpunit job runs the kernel tests in tests/src.
 composer-lint:
   allow_failure: false
 cspell:

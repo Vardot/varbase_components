@@ -33,3 +33,17 @@ views.style.components_views_style:
       sequence:
         type: string
         label: 'Prop value'
+
+# Canvas Icon Picker stores the allowed icon packs of a list property too, but
+# describes them only for text. The health check of Drupal Canvas then calls
+# every component with an icon invalid.
+field.field_settings.list_string:
+  type: mapping
+  label: 'List settings'
+  mapping:
+    allowed_icon_pack:
+      type: sequence
+      label: 'Allowed icon packs for this field, in resolution order'
+      sequence:
+        type: string
+        label: 'Icon pack ID'
