@@ -2,6 +2,7 @@
 
 namespace Drupal\varbase_components\EventSubscriber;
 
+use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Entity\VersionedConfigEntityInterface;
 use Drupal\Core\Entity\Sql\SqlEntityStorageInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
@@ -79,6 +80,13 @@ class ActiveThemeChangeSubscriber implements EventSubscriberInterface {
   protected $entityFieldManager;
 
   /**
+   * The component source manager of Canvas, when Canvas is installed.
+   *
+   * @var \Drupal\canvas\ComponentSource\ComponentSourceManager|null
+   */
+  protected $componentSourceManager;
+
+  /**
    * Constructs an ActiveThemeChangeSubscriber object.
    *
    * @param \Drupal\Core\Messenger\MessengerInterface $messenger
@@ -95,6 +103,8 @@ class ActiveThemeChangeSubscriber implements EventSubscriberInterface {
    *   The entity type manager.
    * @param \Drupal\Core\Entity\EntityFieldManagerInterface $entity_field_manager
    *   The entity field manager.
+   * @param \Drupal\canvas\ComponentSource\ComponentSourceManager|null $component_source_manager
+   *   The component source manager of Canvas, when Canvas is installed.
    */
   public function __construct(
     MessengerInterface $messenger,
@@ -104,6 +114,7 @@ class ActiveThemeChangeSubscriber implements EventSubscriberInterface {
     Connection $database,
     EntityTypeManagerInterface $entity_type_manager,
     EntityFieldManagerInterface $entity_field_manager,
+    ?ComponentSourceManager $component_source_manager = NULL,
   ) {
     $this->messenger = $messenger;
     $this->configFactory = $config_factory;
@@ -112,6 +123,7 @@ class ActiveThemeChangeSubscriber implements EventSubscriberInterface {
     $this->database = $database;
     $this->entityTypeManager = $entity_type_manager;
     $this->entityFieldManager = $entity_field_manager;
+    $this->componentSourceManager = $component_source_manager;
   }
 
   /**
@@ -120,8 +132,8 @@ class ActiveThemeChangeSubscriber implements EventSubscriberInterface {
   public static function getSubscribedEvents(): array {
     return [
       ConfigEvents::SAVE => 'onActiveThemeChange',
-      // After Canvas has made its components, and before it turns the header and
-      // the footer into its page template.
+      // After Canvas has made its components, and before it turns the header
+      // and the footer into its page template.
       RecipeAppliedEvent::class => ['onRecipeApplied', -100],
     ];
   }
@@ -131,8 +143,10 @@ class ActiveThemeChangeSubscriber implements EventSubscriberInterface {
    *
    * A site template ships its layouts with "active" as the version, and Canvas
    * refuses to publish a change to a layout with such a block, like the header.
-   * It also imports them before their components and pictures exist, so they are
-   * saved once more to depend on them.
+   * It also imports them before their components and pictures exist, so they
+   * are saved once more to depend on them. Components with an older version get
+   * the current one, as Canvas does it when an editor opens the layout.
+   * Otherwise the first look at a layout would leave a change to review.
    *
    * @param \Drupal\Core\Recipe\RecipeAppliedEvent $event
    *   The event of the applied recipe.
@@ -146,6 +160,10 @@ class ActiveThemeChangeSubscriber implements EventSubscriberInterface {
       foreach (['content_template', 'page_region', 'pattern'] as $type) {
         if ($this->entityTypeManager->hasDefinition($type)) {
           foreach ($this->entityTypeManager->getStorage($type)->loadMultiple() as $layout) {
+            $components = $layout->getComponentTree();
+            if ($this->componentSourceManager?->updateComponentInstances($components)) {
+              $layout->setComponentTree($components->getValue());
+            }
             $layout->save();
           }
         }

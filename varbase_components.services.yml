@@ -9,5 +9,6 @@ services:
       - "@database"
       - "@entity_type.manager"
       - "@entity_field.manager"
+      - "@?Drupal\\canvas\\ComponentSource\\ComponentSourceManager"
     tags:
       - { name: event_subscriber }
