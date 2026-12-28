@@ -6,6 +6,8 @@ use Drupal\canvas\Entity\VersionedConfigEntityInterface;
 use Drupal\Core\Entity\Sql\SqlEntityStorageInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Config\ConfigCrudEvent;
+use Drupal\Core\Config\Entity\ConfigEntityStorageInterface;
+use Drupal\Core\Config\Entity\ConfigEntityTypeInterface;
 use Drupal\Core\Config\ConfigEvents;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Database\Connection;
@@ -14,6 +16,7 @@ use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Extension\ThemeHandlerInterface;
 use Drupal\Core\Logger\LoggerChannelFactoryInterface;
 use Drupal\Core\Messenger\MessengerInterface;
+use Drupal\Core\Recipe\RecipeAppliedEvent;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\Component\Serialization\Exception\InvalidDataTypeException;
 use Drupal\Component\Serialization\Yaml;
@@ -117,7 +120,42 @@ class ActiveThemeChangeSubscriber implements EventSubscriberInterface {
   public static function getSubscribedEvents(): array {
     return [
       ConfigEvents::SAVE => 'onActiveThemeChange',
+      // After Canvas has made its components, and before it turns the header and
+      // the footer into its page template.
+      RecipeAppliedEvent::class => ['onRecipeApplied', -100],
     ];
+  }
+
+  /**
+   * Completes the layouts once a site template has been applied.
+   *
+   * A site template ships its layouts with "active" as the version, and Canvas
+   * refuses to publish a change to a layout with such a block, like the header.
+   * It also imports them before their components and pictures exist, so they are
+   * saved once more to depend on them.
+   *
+   * @param \Drupal\Core\Recipe\RecipeAppliedEvent $event
+   *   The event of the applied recipe.
+   */
+  public function onRecipeApplied(RecipeAppliedEvent $event): void {
+    if ($event->recipe->type !== 'Site') {
+      return;
+    }
+    try {
+      $this->heal();
+      foreach (['content_template', 'page_region', 'pattern'] as $type) {
+        if ($this->entityTypeManager->hasDefinition($type)) {
+          foreach ($this->entityTypeManager->getStorage($type)->loadMultiple() as $layout) {
+            $layout->save();
+          }
+        }
+      }
+    }
+    catch (\Throwable $e) {
+      $this->loggerFactory->get('varbase_components')->error('The Canvas layouts of the site template could not be completed: @message', [
+        '@message' => $e->getMessage(),
+      ]);
+    }
   }
 
   /**
@@ -178,9 +216,10 @@ class ActiveThemeChangeSubscriber implements EventSubscriberInterface {
    * This performs the same full-scope repair as the
    * varbase-components:fix-versions Drush command, and is invoked from the
    * rebuild / modules_installed / themes_installed hooks (which run after Canvas
-   * has regenerated the components) so a fresh build, a module install or a
-   * theme enable self-heal with no manual command. It is idempotent and a no-op
-   * when nothing is stale, and bails out when Canvas is not installed.
+   * has regenerated the components), and once a site template has been applied,
+   * so a fresh build, a module install or a theme enable self-heal with no
+   * manual command. It is idempotent and a no-op when nothing is stale, and
+   * bails out when Canvas is not installed.
    *
    * @param string|null $theme
    *   Reserved for future per-theme scoping; healing is full-scope.
@@ -785,17 +824,41 @@ class ActiveThemeChangeSubscriber implements EventSubscriberInterface {
       if ($changed) {
         try {
           $config->setData($data)->save();
+          $this->saveConfigEntity($config_name);
           $this->loggerFactory->get('varbase_components')->info(
             'Fixed component version hashes in config: @config',
             ['@config' => $config_name]
           );
         }
-        catch (\Exception $e) {
+        catch (\Throwable $e) {
           $this->loggerFactory->get('varbase_components')->error(
             'Failed to fix component version hashes in config @config: @message',
             ['@config' => $config_name, '@message' => $e->getMessage()]
           );
         }
+      }
+    }
+  }
+
+  /**
+   * Saves a config entity again, so that it depends on its components.
+   *
+   * @param string $config_name
+   *   The name of the configuration object.
+   */
+  protected function saveConfigEntity(string $config_name): void {
+    foreach ($this->entityTypeManager->getDefinitions() as $entity_type_id => $definition) {
+      if (!$definition instanceof ConfigEntityTypeInterface) {
+        continue;
+      }
+      $prefix = $definition->getConfigPrefix() . '.';
+      if (str_starts_with($config_name, $prefix)) {
+        $storage = $this->entityTypeManager->getStorage($entity_type_id);
+        assert($storage instanceof ConfigEntityStorageInterface);
+        $id = substr($config_name, strlen($prefix));
+        $storage->resetCache([$id]);
+        $storage->loadOverrideFree($id)?->save();
+        return;
       }
     }
   }

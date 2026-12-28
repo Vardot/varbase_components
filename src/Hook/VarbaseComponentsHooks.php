@@ -92,6 +92,27 @@ class VarbaseComponentsHooks {
   }
 
   /**
+   * Allows the example value of a date property in the configuration schema.
+   *
+   * Without it, the health check of Canvas calls a component with such a
+   * property invalid.
+   *
+   * @param array $definitions
+   *   The configuration schema definitions.
+   *
+   * @see https://www.drupal.org/project/canvas/issues/3530808
+   */
+  #[Hook('config_schema_info_alter')]
+  public function configSchemaInfoAlter(array &$definitions): void {
+    if (isset($definitions['field.value.datetime'])) {
+      $definitions['field.value.datetime']['mapping']['value'] ??= [
+        'type' => 'string',
+        'label' => 'Value',
+      ];
+    }
+  }
+
+  /**
    * Heals stale component versions after a cache rebuild.
    *
    * Canvas regenerates SDC component versions during rebuild; varbase_components
