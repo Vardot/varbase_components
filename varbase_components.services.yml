@@ -2,6 +2,6 @@ services:
   varbase_components.active_theme_change_subscriber:
     class: Drupal\varbase_components\EventSubscriber\ActiveThemeChangeSubscriber
     arguments:
-      ["@messenger", "@config.factory", "@theme_handler", "@logger.factory", "@database", "@entity_type.manager", "@entity_field.manager"]
+      ["@messenger", "@config.factory", "@theme_handler", "@logger.factory", "@database", "@entity_type.manager", "@entity_field.manager", "@?Drupal\\canvas\\ComponentSource\\ComponentSourceManager"]
     tags:
       - { name: event_subscriber }

@@ -7,6 +7,7 @@ namespace Drupal\Tests\varbase_components\Kernel;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ContentTemplate;
+use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\Core\Recipe\Recipe;
 use Drupal\Core\Recipe\RecipeAppliedEvent;
 use Drupal\KernelTests\KernelTestBase;
@@ -39,34 +40,28 @@ class SiteTemplateHealTest extends KernelTestBase {
   ];
 
   /**
-   * Tests a layout with a block whose version is "active".
+   * {@inheritdoc}
    */
-  public function testHealAfterSiteTemplate(): void {
+  protected function setUp(): void {
+    parent::setUp();
     $this->installConfig(['system', 'node']);
     $this->installEntitySchema('user');
     $this->installEntitySchema('node');
-    $this->container->get(ComponentSourceManager::class)->generateComponents();
     NodeType::create(['type' => 'event', 'name' => 'Event'])->save();
-    ContentTemplate::create([
-      'id' => 'node.event.full',
-      'content_entity_type_id' => 'node',
-      'content_entity_type_bundle' => 'event',
-      'content_entity_type_view_mode' => 'full',
-      'component_tree' => [
-        [
-          'uuid' => 'a1b2c3d4-0001-4a01-9a01-000000000001',
-          'component_id' => 'block.system_branding_block',
-          'component_version' => 'active',
-          'inputs' => [
-            'label' => 'Site branding',
-            'label_display' => 'visible',
-            'use_site_logo' => TRUE,
-            'use_site_name' => TRUE,
-            'use_site_slogan' => FALSE,
-          ],
-        ],
-      ],
-    ])->save();
+  }
+
+  /**
+   * Tests a layout with a block whose version is "active".
+   */
+  public function testHealAfterSiteTemplate(): void {
+    $this->container->get(ComponentSourceManager::class)->generateComponents();
+    $this->createLayout('block.system_branding_block', 'active', [
+      'label' => 'Site branding',
+      'label_display' => 'visible',
+      'use_site_logo' => TRUE,
+      'use_site_name' => TRUE,
+      'use_site_slogan' => FALSE,
+    ]);
     $layout = $this->config('canvas.content_template.node.event.full');
     $layout->set('dependencies', [])->save();
     $this->assertSame('active', $this->storedVersion());
@@ -76,11 +71,42 @@ class SiteTemplateHealTest extends KernelTestBase {
     $this->assertSame('active', $this->storedVersion());
 
     $this->applyRecipe('Site');
-    $component = Component::load('block.system_branding_block');
-    $this->assertInstanceOf(Component::class, $component);
-    $this->assertSame($component->getActiveVersion(), $this->storedVersion());
+    $this->assertSame($this->activeVersion('block.system_branding_block'), $this->storedVersion());
     $dependencies = $this->config('canvas.content_template.node.event.full')->get('dependencies.config');
     $this->assertContains('canvas.component.block.system_branding_block', $dependencies);
+  }
+
+  /**
+   * Tests a layout with an older version of a component.
+   */
+  public function testCurrentVersionsAfterSiteTemplate(): void {
+    $title = ['type' => 'string', 'title' => 'Title', 'examples' => ['A note']];
+    $note = JavaScriptComponent::create([
+      'machineName' => 'note',
+      'name' => 'Note',
+      'status' => TRUE,
+      'props' => ['title' => $title],
+      'slots' => [],
+      'js' => ['original' => '', 'compiled' => ''],
+      'css' => ['original' => '', 'compiled' => ''],
+      'dataDependencies' => [],
+    ]);
+    $note->save();
+    $old_version = $this->activeVersion('js.note');
+    $this->createLayout('js.note', $old_version, ['title' => 'Bring a coat']);
+
+    $subtitle = ['type' => 'string', 'title' => 'Subtitle', 'examples' => ['More']];
+    $note->setProps(['title' => $title, 'subtitle' => $subtitle])->save();
+    $this->assertNotSame($old_version, $this->activeVersion('js.note'));
+
+    $this->applyRecipe('Content type');
+    $this->assertSame($old_version, $this->storedVersion());
+
+    $this->applyRecipe('Site');
+    $this->assertSame($this->activeVersion('js.note'), $this->storedVersion());
+    $layout = ContentTemplate::load('node.event.full');
+    $this->assertInstanceOf(ContentTemplate::class, $layout);
+    $this->assertSame(['title' => 'Bring a coat'], $layout->getComponentTree()->first()?->getInputs());
   }
 
   /**
@@ -94,7 +120,37 @@ class SiteTemplateHealTest extends KernelTestBase {
   }
 
   /**
-   * Returns the version of the block stored in the layout.
+   * Creates a layout with one component.
+   */
+  private function createLayout(string $component, string $version, array $inputs): void {
+    ContentTemplate::create([
+      'id' => 'node.event.full',
+      'content_entity_type_id' => 'node',
+      'content_entity_type_bundle' => 'event',
+      'content_entity_type_view_mode' => 'full',
+      'component_tree' => [
+        [
+          'uuid' => 'a1b2c3d4-0001-4a01-9a01-000000000001',
+          'component_id' => $component,
+          'component_version' => $version,
+          'inputs' => $inputs,
+        ],
+      ],
+    ])->save();
+  }
+
+  /**
+   * Returns the current version of a component.
+   */
+  private function activeVersion(string $id): string {
+    $this->container->get('entity_type.manager')->getStorage('component')->resetCache();
+    $component = Component::load($id);
+    $this->assertInstanceOf(Component::class, $component);
+    return $component->getActiveVersion();
+  }
+
+  /**
+   * Returns the version of the component stored in the layout.
    */
   private function storedVersion(): string {
     $tree = $this->config('canvas.content_template.node.event.full')->get('component_tree');
