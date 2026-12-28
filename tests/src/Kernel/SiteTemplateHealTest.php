@@ -120,6 +120,39 @@ class SiteTemplateHealTest extends KernelTestBase {
   }
 
   /**
+   * Tests that a component with the "noUi" mark is not offered any longer.
+   */
+  public function testHiddenComponent(): void {
+    $this->enableModules(['options']);
+    $this->installEntitySchema('canvas_page');
+    $this->container->get(ComponentSourceManager::class)->generateComponents();
+    // The image of Canvas has the mark. An older release offered it.
+    Component::create([
+      'id' => 'sdc.canvas.image',
+      'label' => 'Image',
+      'provider' => 'canvas',
+      'source' => 'sdc',
+      'source_local_id' => 'canvas:image',
+      'active_version' => '0123456789abcdef',
+      'versioned_properties' => [
+        'active' => ['settings' => ['prop_field_definitions' => []]],
+      ],
+      'status' => TRUE,
+    ])->save();
+    $this->createLayout('sdc.canvas.image', '0123456789abcdef', []);
+    $this->config('canvas.content_template.node.event.full')->set('dependencies', [])->save();
+
+    $rebuild = fn () => $this->container->get('module_handler')->invoke('varbase_components', 'rebuild');
+    $rebuild();
+    $this->assertFalse($this->config('canvas.component.sdc.canvas.image')->get('status'));
+
+    ContentTemplate::load('node.event.full')?->delete();
+    $rebuild();
+    $this->assertTrue($this->config('canvas.component.sdc.canvas.image')->isNew());
+    $this->assertTrue($this->config('canvas.component.block.system_branding_block')->get('status'));
+  }
+
+  /**
    * Creates a layout with one component.
    */
   private function createLayout(string $component, string $version, array $inputs): void {

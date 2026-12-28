@@ -2,11 +2,14 @@
 
 namespace Drupal\varbase_components\EventSubscriber;
 
+use Drupal\canvas\Audit\ComponentAudit;
+use Drupal\canvas\Audit\RevisionAuditEnum;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Entity\VersionedConfigEntityInterface;
 use Drupal\Core\Entity\Sql\SqlEntityStorageInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Config\ConfigCrudEvent;
+use Drupal\Core\Config\Entity\ConfigEntityInterface;
 use Drupal\Core\Config\Entity\ConfigEntityStorageInterface;
 use Drupal\Core\Config\Entity\ConfigEntityTypeInterface;
 use Drupal\Core\Config\ConfigEvents;
@@ -19,6 +22,7 @@ use Drupal\Core\Logger\LoggerChannelFactoryInterface;
 use Drupal\Core\Messenger\MessengerInterface;
 use Drupal\Core\Recipe\RecipeAppliedEvent;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
+use Drupal\Core\Theme\ComponentPluginManager;
 use Drupal\Component\Serialization\Exception\InvalidDataTypeException;
 use Drupal\Component\Serialization\Yaml;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
@@ -87,6 +91,20 @@ class ActiveThemeChangeSubscriber implements EventSubscriberInterface {
   protected $componentSourceManager;
 
   /**
+   * The manager of the Single-Directory Components.
+   *
+   * @var \Drupal\Core\Theme\ComponentPluginManager|null
+   */
+  protected $componentPluginManager;
+
+  /**
+   * The component audit of Canvas, when Canvas is installed.
+   *
+   * @var \Drupal\canvas\Audit\ComponentAudit|null
+   */
+  protected $componentAudit;
+
+  /**
    * Constructs an ActiveThemeChangeSubscriber object.
    *
    * @param \Drupal\Core\Messenger\MessengerInterface $messenger
@@ -105,6 +123,10 @@ class ActiveThemeChangeSubscriber implements EventSubscriberInterface {
    *   The entity field manager.
    * @param \Drupal\canvas\ComponentSource\ComponentSourceManager|null $component_source_manager
    *   The component source manager of Canvas, when Canvas is installed.
+   * @param \Drupal\Core\Theme\ComponentPluginManager|null $component_plugin_manager
+   *   The manager of the Single-Directory Components.
+   * @param \Drupal\canvas\Audit\ComponentAudit|null $component_audit
+   *   The component audit of Canvas, when Canvas is installed.
    */
   public function __construct(
     MessengerInterface $messenger,
@@ -115,6 +137,8 @@ class ActiveThemeChangeSubscriber implements EventSubscriberInterface {
     EntityTypeManagerInterface $entity_type_manager,
     EntityFieldManagerInterface $entity_field_manager,
     ?ComponentSourceManager $component_source_manager = NULL,
+    ?ComponentPluginManager $component_plugin_manager = NULL,
+    ?ComponentAudit $component_audit = NULL,
   ) {
     $this->messenger = $messenger;
     $this->configFactory = $config_factory;
@@ -124,6 +148,8 @@ class ActiveThemeChangeSubscriber implements EventSubscriberInterface {
     $this->entityTypeManager = $entity_type_manager;
     $this->entityFieldManager = $entity_field_manager;
     $this->componentSourceManager = $component_source_manager;
+    $this->componentPluginManager = $component_plugin_manager;
+    $this->componentAudit = $component_audit;
   }
 
   /**
@@ -168,6 +194,7 @@ class ActiveThemeChangeSubscriber implements EventSubscriberInterface {
           }
         }
       }
+      $this->withdrawHiddenComponents();
     }
     catch (\Throwable $e) {
       $this->loggerFactory->get('varbase_components')->error('The Canvas layouts of the site template could not be completed: @message', [
@@ -251,6 +278,54 @@ class ActiveThemeChangeSubscriber implements EventSubscriberInterface {
     // TRUE = validate every component reference, not only one theme's SDC.
     $this->fixComponentVersionsInConfigs($theme ?? '', TRUE);
     $this->fixComponentVersionsInContentEntities(NULL);
+  }
+
+  /**
+   * Takes the components marked as "noUi" out of the Canvas library.
+   *
+   * Canvas makes no component of them, but it keeps one that was there before
+   * the mark came with an update, and its health check calls it invalid. An
+   * unused one is deleted, one that is still in use is only disabled.
+   */
+  public function withdrawHiddenComponents(): void {
+    $definitions = $this->componentPluginManager?->getDefinitions() ?? [];
+    $hidden = array_filter($definitions, static fn (array $definition): bool => !empty($definition['noUi']));
+    if (!$hidden || !$this->componentAudit || !$this->entityTypeManager->hasDefinition('component')) {
+      return;
+    }
+    $components = $this->entityTypeManager->getStorage('component')->loadByProperties([
+      'source' => 'sdc',
+      'source_local_id' => array_keys($hidden),
+    ]);
+    foreach ($components as $component) {
+      if (!$this->isComponentUsed($component)) {
+        $component->delete();
+      }
+      elseif ($component->status()) {
+        $component->disable()->save();
+      }
+    }
+  }
+
+  /**
+   * Checks whether a layout, a page or a draft has a component.
+   *
+   * @param \Drupal\Core\Config\Entity\ConfigEntityInterface $component
+   *   The Canvas component.
+   *
+   * @return bool
+   *   TRUE if the component is in use.
+   */
+  protected function isComponentUsed(ConfigEntityInterface $component): bool {
+    // A layout of a recipe may not depend on its components yet, so the audit
+    // of Canvas does not find it.
+    foreach ($this->configFactory->loadMultiple($this->configFactory->listAll()) as $config) {
+      if (str_contains((string) json_encode($config->getRawData()), '"component_id":"' . $component->id() . '"')) {
+        return TRUE;
+      }
+    }
+    return $this->componentAudit->hasUsages($component)
+      || $this->componentAudit->hasUsages($component, RevisionAuditEnum::AutoSave);
   }
 
   /**

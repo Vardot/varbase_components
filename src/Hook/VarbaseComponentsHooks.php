@@ -218,6 +218,7 @@ class VarbaseComponentsHooks {
       /** @var \Drupal\varbase_components\EventSubscriber\ActiveThemeChangeSubscriber $subscriber */
       $subscriber = \Drupal::service('varbase_components.active_theme_change_subscriber');
       $subscriber->heal();
+      $subscriber->withdrawHiddenComponents();
     }
     catch (\Throwable $e) {
       \Drupal::logger('varbase_components')->error('Automatic component version heal failed: @message', [
