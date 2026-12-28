@@ -10,5 +10,7 @@ services:
       - "@entity_type.manager"
       - "@entity_field.manager"
       - "@?Drupal\\canvas\\ComponentSource\\ComponentSourceManager"
+      - "@plugin.manager.sdc"
+      - "@?Drupal\\canvas\\Audit\\ComponentAudit"
     tags:
       - { name: event_subscriber }
