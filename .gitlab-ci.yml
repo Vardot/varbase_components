@@ -63,6 +63,12 @@ eslint:
 phpcs:
   allow_failure: false
 
+# Drupal Canvas still calls deprecated code on Drupal 12. A kernel test of this
+# module does not fail because of that.
+phpunit:
+  variables:
+    _RUNTESTS_EXTRA: "--suppress-deprecations"
+
 # PHPStan analysis is scoped to src (see phpstan.neon), but phpstan-drupal boots
 # Drupal first: it discovers EVERY extension in the build and runs class_exists()
 # on each service id that is declared without an explicit class. Drupal Canvas 1.9
