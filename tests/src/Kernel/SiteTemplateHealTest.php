@@ -153,6 +153,25 @@ class SiteTemplateHealTest extends KernelTestBase {
   }
 
   /**
+   * Tests that older versions with digits only are kept.
+   */
+  public function testVersionWithDigitsOnly(): void {
+    $id = 'block.system_branding_block';
+    $this->container->get(ComponentSourceManager::class)->generateComponents();
+    $component = Component::load($id);
+    $this->assertInstanceOf(Component::class, $component);
+    $settings = $component->getSettings();
+    $versions = [$component->getActiveVersion()];
+    foreach (['1234567890123456', '9876543210987654', 'abcdef0123456789', 'fedcba9876543210'] as $version) {
+      $component->createVersion($version)->setSettings($settings)->save();
+      array_unshift($versions, $version);
+      $component = Component::load($id);
+      $this->assertInstanceOf(Component::class, $component);
+      $this->assertSame($versions, $component->getVersions());
+    }
+  }
+
+  /**
    * Creates a layout with one component.
    */
   private function createLayout(string $component, string $version, array $inputs): void {

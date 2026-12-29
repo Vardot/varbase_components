@@ -57,6 +57,43 @@ class VarbaseComponentsHooks {
   }
 
   /**
+   * Keeps an older version of a component when its hash has digits only.
+   *
+   * PHP turns such a hash into an integer key, and Canvas renumbers it when it
+   * creates a new version. Pages with the older version break then, and a
+   * recipe that changes the component stops.
+   *
+   * @param \Drupal\Core\Entity\EntityInterface $component
+   *   The Drupal Canvas Component config entity being saved.
+   *
+   * @see https://git.drupalcode.org/project/canvas/-/work_items/3592628
+   */
+  #[Hook('component_presave')]
+  public function keepComponentVersions(EntityInterface $component): void {
+    $original = $component->getOriginal();
+    if (!$original) {
+      return;
+    }
+    $older = $original->get('versioned_properties');
+    $versions = $component->get('versioned_properties');
+    $known = $older + [$original->getActiveVersion() => TRUE];
+    $lost = array_diff_key($older, $versions);
+    $kept = [];
+    foreach ($versions as $version => $properties) {
+      $renumbered = \is_int($version) && !isset($known[$version]);
+      $found = $renumbered ? array_search($properties, $lost, TRUE) : FALSE;
+      if ($found !== FALSE) {
+        unset($lost[$found]);
+        $version = $found;
+      }
+      $kept[$version] = $properties;
+    }
+    if ($kept !== $versions) {
+      $component->set('versioned_properties', $kept);
+    }
+  }
+
+  /**
    * Disables the hidden-list Drupal Canvas components that already exist.
    *
    * Covers components created before this module got installed; components
