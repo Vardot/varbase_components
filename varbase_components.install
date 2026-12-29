@@ -38,3 +38,18 @@ function varbase_components_update_10001() {
     fn () => module_set_weight('varbase_components', 10),
   );
 }
+
+/**
+ * Remove the errors that keep a page with an empty "Items per block" unsaved.
+ */
+function varbase_components_update_10002() {
+  $store = \Drupal::keyValue('canvas.component_instance_form_violations');
+  foreach ($store->getAll() as $uuid => $violations) {
+    foreach ($violations as $violation) {
+      if ($violation->getPropertyPath() !== 'override.items_per_page') {
+        continue 2;
+      }
+    }
+    $store->delete($uuid);
+  }
+}
