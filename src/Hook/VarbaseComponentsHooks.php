@@ -2,8 +2,10 @@
 
 namespace Drupal\varbase_components\Hook;
 
+use Drupal\Component\Utility\NestedArray;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Hook\Attribute\Hook;
+use Drupal\Core\Render\Element;
 
 /**
  * Hook implementations for varbase_components.
@@ -109,6 +111,34 @@ class VarbaseComponentsHooks {
         'type' => 'string',
         'label' => 'Value',
       ];
+    }
+  }
+
+  /**
+   * Leaves "Items per block" empty when a block uses the number of its view.
+   *
+   * Chaos Tools Views turns this list into a number field, but keeps its
+   * default value "none". As that is not a number, Canvas refused to publish a
+   * page once an editor had opened the settings of such a block.
+   *
+   * @param array $form
+   *   The form.
+   *
+   * @see https://git.drupalcode.org/project/canvas/-/work_items/3592401
+   */
+  #[Hook('form_alter')]
+  public function formAlter(array &$form): void {
+    // Canvas shows the settings in one form, and validates them in another.
+    $blocks = [['settings']];
+    $instances = $form['canvas_component_props'] ?? [];
+    foreach (Element::children($instances) as $uuid) {
+      $blocks[] = ['canvas_component_props', $uuid, 'settings'];
+    }
+    foreach ($blocks as $parents) {
+      $element = NestedArray::getValue($form, [...$parents, 'override', 'items_per_page']);
+      if (is_array($element) && ($element['#type'] ?? '') === 'number' && ($element['#default_value'] ?? '') === 'none') {
+        NestedArray::setValue($form, [...$parents, 'override', 'items_per_page', '#default_value'], '');
+      }
     }
   }
 
