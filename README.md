@@ -7,3 +7,15 @@
 ---
 
 This is the components handler module with components helper, theme switcher for components in [Varbase](https://www.drupal.org/project/varbase).
+
+## Form errors
+
+The [Inline Form Errors](https://www.drupal.org/docs/8/core/modules/inline-form-errors/inline-form-errors-module-overview)
+module of Drupal core shows every error at its field, and adds a message that lists all of them. A theme or a module can
+leave this message out for a form:
+
+```php
+$form['#disable_inline_form_errors_summary'] = TRUE;
+```
+
+An error that no field shows is still a message: at the start of a webform, or where the page shows its messages.
