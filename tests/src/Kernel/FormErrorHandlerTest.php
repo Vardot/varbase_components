@@ -32,6 +32,29 @@ class FormErrorHandlerTest extends KernelTestBase implements FormInterface {
   protected array $properties = [];
 
   /**
+   * The elements of the form.
+   *
+   * @var array
+   */
+  protected array $fields = [
+    // These show their error.
+    'text' => ['#type' => 'textfield', '#title' => 'Text'],
+    'radios' => ['#type' => 'radios', '#title' => 'Radios', '#options' => ['a' => 'A']],
+    'group' => ['#type' => 'fieldset', '#title' => 'Group'],
+    // These do not.
+    'radios_without_title' => ['#type' => 'radios', '#options' => ['a' => 'A']],
+    'item' => ['#type' => 'container'],
+    'hidden' => ['#type' => 'hidden'],
+  ];
+
+  /**
+   * The names of the form elements with an error.
+   *
+   * @var string[]
+   */
+  protected array $names = ['text', 'radios', 'group', 'radios_without_title', 'item', 'hidden', 'the form'];
+
+  /**
    * {@inheritdoc}
    */
   public function getFormId(): string {
@@ -42,15 +65,7 @@ class FormErrorHandlerTest extends KernelTestBase implements FormInterface {
    * {@inheritdoc}
    */
   public function buildForm(array $form, FormStateInterface $form_state): array {
-    return $this->properties + [
-      // These show their error.
-      'text' => ['#type' => 'textfield', '#title' => 'Text'],
-      'radios' => ['#type' => 'radios', '#title' => 'Radios', '#options' => ['a' => 'A']],
-      'group' => ['#type' => 'fieldset', '#title' => 'Group'],
-      // These do not.
-      'radios_without_title' => ['#type' => 'radios', '#options' => ['a' => 'A']],
-      'item' => ['#type' => 'container'],
-      'hidden' => ['#type' => 'hidden'],
+    return $this->properties + $this->fields + [
       'submit' => ['#type' => 'submit', '#value' => 'Send'],
     ];
   }
@@ -59,10 +74,9 @@ class FormErrorHandlerTest extends KernelTestBase implements FormInterface {
    * {@inheritdoc}
    */
   public function validateForm(array &$form, FormStateInterface $form_state): void {
-    foreach (['text', 'radios', 'group', 'radios_without_title', 'item', 'hidden'] as $name) {
-      $form_state->setError($form[$name], "Error of $name");
+    foreach ($this->names as $name) {
+      $form_state->setErrorByName($name === 'the form' ? '' : $name, "Error of $name");
     }
-    $form_state->setErrorByName('', 'Error of the form');
   }
 
   /**
@@ -91,10 +105,7 @@ class FormErrorHandlerTest extends KernelTestBase implements FormInterface {
       '#disable_inline_form_errors_summary' => TRUE,
       '#webform_id' => 'contact',
     ];
-    $form_state = new FormState();
-    $form_state->setUserInput(['form_id' => $this->getFormId(), 'op' => 'Send']);
-    $form = $this->container->get('form_builder')->buildForm($this, $form_state);
-    $this->assertCount(7, $form_state->getErrors());
+    $form = $this->send();
     $this->assertSame('error_messages', array_key_first($form));
     $this->assertSame([
       'Error of radios_without_title',
@@ -104,6 +115,52 @@ class FormErrorHandlerTest extends KernelTestBase implements FormInterface {
     ], $form['error_messages']['#message_list']['error']);
     $this->assertSame('Error of text', $form['text']['#errors']);
     $this->assertSame([], $this->container->get('messenger')->all());
+  }
+
+  /**
+   * Tests that each error stands once, at the field or the group it is for.
+   */
+  public function testGroups(): void {
+    $text = ['#type' => 'textfield', '#title' => 'Text'];
+    $three = ['#tree' => TRUE, 'first' => $text, 'second' => $text, 'third' => $text];
+    $this->properties = ['#disable_inline_form_errors_summary' => TRUE];
+    $this->fields = [
+      // The group shows its error, a field shows the one of its own.
+      'group' => ['#type' => 'fieldset', '#title' => 'Group'] + $three,
+      // The first field shows the error of a group that cannot.
+      'container' => ['#type' => 'container', 'weight' => ['#type' => 'weight', '#title' => 'Weight']] + $three,
+      // These leave their error to the group.
+      'date' => ['#type' => 'fieldset', '#title' => 'Date', '#tree' => TRUE, 'time' => ['#error_no_message' => TRUE] + $text],
+      'height' => ['#type' => 'fieldset', '#title' => 'Height', '#tree' => TRUE, 'inches' => ['#error_no_message' => TRUE] + $text],
+      '2024' => $text,
+    ];
+    $this->names = ['group', 'group][second', 'container', 'date', 'date][time', 'height][inches', '2024'];
+    $form = $this->send();
+    $html = (string) $this->container->get('renderer')->renderRoot($form);
+    preg_match_all('~Error of [\w\]\[]+~', $html, $printed);
+    $this->assertSame([
+      'Error of group',
+      'Error of group][second',
+      'Error of container',
+      'Error of date',
+      'Error of height][inches',
+      'Error of 2024',
+    ], $printed[0]);
+    $this->assertSame([], $this->container->get('messenger')->all());
+    // All fields of a wrong group are marked.
+    $this->assertSame(9, preg_match_all('~<input[^>]* type="text"[^>]* aria-invalid="true"~', $html));
+  }
+
+  /**
+   * Tests that an error without a text is not a message.
+   */
+  public function testEmptyError(): void {
+    $this->properties = [
+      '#disable_inline_form_errors_summary' => TRUE,
+      '#validate' => [static fn (array &$form, FormStateInterface $form_state) => $form_state->setErrorByName('hidden')],
+    ];
+    $this->names = [];
+    $this->assertSame([], $this->submit());
   }
 
   /**
@@ -127,7 +184,7 @@ class FormErrorHandlerTest extends KernelTestBase implements FormInterface {
   }
 
   /**
-   * Submits the form.
+   * Submits the form by code.
    *
    * @return string[]
    *   The error messages.
@@ -135,8 +192,22 @@ class FormErrorHandlerTest extends KernelTestBase implements FormInterface {
   protected function submit(): array {
     $form_state = new FormState();
     $this->container->get('form_builder')->submitForm($this, $form_state);
-    $this->assertCount(7, $form_state->getErrors());
+    $this->assertCount(count($this->names) ?: 1, $form_state->getErrors());
     return array_map('strval', $this->container->get('messenger')->messagesByType(MessengerInterface::TYPE_ERROR));
+  }
+
+  /**
+   * Sends the form as a visitor does.
+   *
+   * @return array
+   *   The form with its errors.
+   */
+  protected function send(): array {
+    $form_state = new FormState();
+    $form_state->setUserInput(['form_id' => $this->getFormId(), 'op' => 'Send']);
+    $form = $this->container->get('form_builder')->buildForm($this, $form_state);
+    $this->assertCount(count($this->names), $form_state->getErrors());
+    return $form;
   }
 
 }

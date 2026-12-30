@@ -2,7 +2,6 @@
 
 namespace Drupal\varbase_components\Form;
 
-use Drupal\Core\Form\FormElementHelper;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Render\Element;
 use Drupal\inline_form_errors\FormErrorHandler as InlineFormErrorHandler;
@@ -15,6 +14,7 @@ use Drupal\inline_form_errors\FormErrorHandler as InlineFormErrorHandler;
  * @code
  * $form['#disable_inline_form_errors_summary'] = TRUE;
  * @endcode
+ * Each error then stands once, at the field or the group of fields it is for.
  * An error that no field shows is still a message. A webform has it at its
  * start, any other form has it where the page shows its messages.
  *
@@ -41,14 +41,16 @@ class FormErrorHandler extends InlineFormErrorHandler {
       return parent::handleFormErrors($form, $form_state);
     }
 
-    $messages = [];
-    foreach ($errors as $name => $error) {
-      if (!$this->showsError(FormElementHelper::getElementByName($name, $form))) {
-        $messages[(string) $error] = $error;
-      }
-    }
     $this->setElementErrorsFromFormState($form, $form_state);
+    $placed = [];
+    $this->placeErrors($form, $errors, $placed);
 
+    $messages = [];
+    foreach (array_diff_key($errors, $placed) as $error) {
+      $messages[(string) $error] = $error;
+    }
+    // An error without a text only marks its field.
+    unset($messages['']);
     if ($messages && isset($form['#webform_id']) && !$form_state->isProgrammed()) {
       $form = [
         'error_messages' => [
@@ -69,20 +71,55 @@ class FormErrorHandler extends InlineFormErrorHandler {
   }
 
   /**
-   * Checks if the error of a form element stands in the form.
+   * Leaves each error at one form element.
    *
-   * @param array $element
-   *   The form element with the error, empty for an error without an element.
+   * Drupal core gives the error of a group to all fields of the group, and each
+   * of them would repeat it in place of its own error.
    *
-   * @return bool
-   *   TRUE if the element, or its parent, prints the error.
+   * @param array $elements
+   *   The form, or a part of it.
+   * @param array $errors
+   *   The errors of the form, keyed by the name of their form element.
+   * @param true[] $placed
+   *   Gets the names of the errors that need no message.
+   * @param string|null $parent
+   *   The name of the error of a parent element.
    */
-  protected function showsError(array $element): bool {
-    // The parent element prints the error, for example of a radio button.
-    if (!empty($element['#error_no_message'])) {
-      return TRUE;
+  protected function placeErrors(array &$elements, array $errors, array &$placed, ?string $parent = NULL): void {
+    foreach (Element::children($elements) as $key) {
+      $element = &$elements[$key];
+      $name = implode('][', $element['#parents'] ?? []);
+      $error = $parent;
+      if (isset($errors[$name]) && !in_array($name, ['', $parent], TRUE)) {
+        // The error of the parent is enough for a part of it, such as the time
+        // of a date.
+        if ($parent !== NULL && (!empty($element['#error_no_message']) || (string) $errors[$name] === (string) $errors[$parent])) {
+          $placed[$name] = TRUE;
+        }
+        else {
+          $error = $name;
+          $element['#errors'] = $errors[$name];
+          unset($element['#error_no_message']);
+        }
+      }
+      if ($error !== NULL) {
+        if (empty($placed[$error]) && empty($element['#error_no_message']) && $this->printsError($element)) {
+          $placed[$error] = TRUE;
+        }
+        else {
+          $element['#error_no_message'] = TRUE;
+        }
+      }
+      $this->placeErrors($element, $errors, $placed, $error);
     }
-    if (!Element::isVisibleElement($element)) {
+  }
+
+  /**
+   * Checks if the template of a form element prints its error.
+   */
+  protected function printsError(array $element): bool {
+    // The script that sorts a table hides the weight of its rows.
+    if (!Element::isVisibleElement($element) || !empty($element['#is_weight'])) {
       return FALSE;
     }
     $hooks = [];
