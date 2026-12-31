@@ -13,6 +13,13 @@ use Drupal\Core\Render\Element;
 class VarbaseComponentsHooks {
 
   /**
+   * The lists with an empty item, until the content templates are built.
+   *
+   * @var \Drupal\Core\Field\FieldItemListInterface[]
+   */
+  protected array $extendedLists = [];
+
+  /**
    * Gets the Drupal Canvas components kept out of the component library.
    *
    * The list ships in the `hidden_canvas_components` setting of
@@ -177,6 +184,56 @@ class VarbaseComponentsHooks {
         NestedArray::setValue($form, [...$parents, 'override', 'items_per_page', '#default_value'], '');
       }
     }
+  }
+
+  /**
+   * Adds the missing item of a list field before a content template shows it.
+   *
+   * A component can show one item of a list field, such as the first category
+   * of a blog post. Canvas fails when that item is missing, and visitors read
+   * "Oops, something went wrong!" in its place. An empty item shows nothing.
+   *
+   * @param string $entity_type_id
+   *   The entity type.
+   * @param \Drupal\Core\Entity\EntityInterface[] $entities
+   *   The entities to show.
+   * @param \Drupal\Core\Entity\Display\EntityViewDisplayInterface[] $displays
+   *   The displays by bundle. A content template takes the place of a display.
+   *
+   * @see https://git.drupalcode.org/project/canvas/-/work_items/3592632
+   */
+  #[Hook('entity_prepare_view')]
+  public function entityPrepareView(string $entity_type_id, array $entities, array $displays): void {
+    foreach ($displays as $bundle => $display) {
+      if ($display->getEntityTypeId() !== 'content_template') {
+        continue;
+      }
+      // Such as "ℹ︎␜entity:node:blog␝field_blog_categories␞0␟entity".
+      preg_match_all('/␝(\w+)␞(\d+)␟/u', serialize($display->get('component_tree')), $links, PREG_SET_ORDER);
+      foreach ($entities as $entity) {
+        foreach ($links as [, $name, $delta]) {
+          if ($entity->bundle() !== $bundle || !$entity->hasField($name)) {
+            continue;
+          }
+          $items = $entity->get($name);
+          while ($items->count() <= (int) $delta) {
+            $items->appendItem();
+            $this->extendedLists[] = $items;
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Removes the empty items once the content templates are built.
+   */
+  #[Hook('entity_view')]
+  public function entityView(): void {
+    foreach ($this->extendedLists as $items) {
+      $items->filterEmptyItems();
+    }
+    $this->extendedLists = [];
   }
 
   /**
