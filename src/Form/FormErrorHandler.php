@@ -37,6 +37,9 @@ class FormErrorHandler extends InlineFormErrorHandler {
    */
   public function handleFormErrors(array &$form, FormStateInterface $form_state) {
     $errors = $form_state->getErrors();
+    if ($errors) {
+      $this->addParents($form);
+    }
     if (!$errors || empty($form['#disable_inline_form_errors_summary']) || !empty($form['#disable_inline_form_errors'])) {
       return parent::handleFormErrors($form, $form_state);
     }
@@ -68,6 +71,19 @@ class FormErrorHandler extends InlineFormErrorHandler {
     }
 
     return $this;
+  }
+
+  /**
+   * Gives the elements that a module added late their list of parents.
+   *
+   * Without it, Drupal core stops with an error while it looks for the element
+   * of an error.
+   */
+  protected function addParents(array &$elements): void {
+    foreach (Element::children($elements) as $key) {
+      $elements[$key] += ['#parents' => [...$elements['#parents'] ?? [], $key]];
+      $this->addParents($elements[$key]);
+    }
   }
 
   /**

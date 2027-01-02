@@ -184,6 +184,25 @@ class FormErrorHandlerTest extends KernelTestBase implements FormInterface {
   }
 
   /**
+   * Tests a form with an element that a module adds after the form is built.
+   */
+  public function testLateElement(): void {
+    $this->fields = [
+      'group' => [
+        '#type' => 'container',
+        '#after_build' => [
+          static fn (array $group): array => $group + ['preview' => ['#title' => 'Preview', '#id' => 'preview']],
+        ],
+      ],
+      'text' => ['#type' => 'textfield', '#title' => 'Text'],
+    ];
+    $this->names = ['text', 'the form'];
+    $messages = $this->submit();
+    $this->assertSame('Error of the form', $messages[0]);
+    $this->assertStringContainsString('>Text</a>', $messages[1]);
+  }
+
+  /**
    * Submits the form by code.
    *
    * @return string[]
