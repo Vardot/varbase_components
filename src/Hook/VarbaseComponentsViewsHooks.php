@@ -6,10 +6,11 @@ use Drupal\Component\Utility\Html;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\Core\Routing\AdminContext;
+use Drupal\views\Plugin\views\row\RssFields;
 use Drupal\views\ViewExecutable;
 
 /**
- * Hook implementations for the lists of Views.
+ * Hook implementations for the lists and feeds of Views.
  */
 class VarbaseComponentsViewsHooks {
 
@@ -58,6 +59,37 @@ class VarbaseComponentsViewsHooks {
         $value .= '#' . $anchor;
       }
     });
+  }
+
+  /**
+   * Adds the file of an "RSS enclosure" field to each item of a feed.
+   *
+   * Core does this for feeds of whole posts only, not for feeds of fields.
+   */
+  #[Hook('views_post_render')]
+  public function viewsPostRender(ViewExecutable $view, array &$output): void {
+    if (!$view->rowPlugin instanceof RssFields) {
+      return;
+    }
+    foreach ($view->field as $field) {
+      if (($field->options['type'] ?? '') !== 'file_rss_enclosure') {
+        continue;
+      }
+      foreach ($view->result as $index => $row) {
+        $file = $field->getEntity($row)?->access('view') ? $field->getValue($row, 'entity') : NULL;
+        $file = \is_array($file) ? reset($file) : $file;
+        if ($file && $file->access('download')) {
+          $output['#rows'][$index]['#row']->elements[] = [
+            'key' => 'enclosure',
+            'attributes' => [
+              'url' => $file->createFileUrl(FALSE),
+              'length' => $file->getSize(),
+              'type' => $file->getMimeType(),
+            ],
+          ];
+        }
+      }
+    }
   }
 
   /**
