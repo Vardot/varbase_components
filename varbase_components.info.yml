@@ -5,4 +5,3 @@ package: Varbase
 core_version_requirement: ^11.4 || ^12
 dependencies:
   - drupal:views
-  - cva:cva
