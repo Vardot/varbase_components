@@ -18,12 +18,16 @@
         sent.name = field.name;
 
         const update = () => {
-          const number = field.value.trim();
-          const shown = number.startsWith("+")
-            ? number
-            : `${code.textContent} ${number}`.trim();
-          // The library returns nothing until its number check is loaded.
-          sent.value = $(field).intlTelInput("getNumber", 1) || shown;
+          // "00" in front of a number is the same as "+".
+          const number = field.value.trim().replace(/^00/, "+");
+          const shown =
+            number.startsWith("+") || !/\d/.test(number)
+              ? number
+              : `${code.textContent} ${number}`.trim();
+          // A number the library does not know is sent as typed.
+          sent.value = $(field).intlTelInput("isValidNumber")
+            ? $(field).intlTelInput("getNumber", 1)
+            : shown;
           const tooLong =
             field.maxLength > 0 && sent.value.length > field.maxLength;
           // The server takes the last value of a name.
